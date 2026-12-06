@@ -31,7 +31,7 @@ data "aws_ami" "al2023" {
 # TODO: Em conta real fora do Learn Lab, crie seu próprio instance profile
 # -----------------------------------------------------------------------------
 data "aws_iam_instance_profile" "lab_role" {
-  name = "LabRole"
+  name = "LabInstanceProfile"
 }
 
 # -----------------------------------------------------------------------------

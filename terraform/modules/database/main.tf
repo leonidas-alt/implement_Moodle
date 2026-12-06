@@ -9,7 +9,7 @@
 # -----------------------------------------------------------------------------
 resource "aws_db_subnet_group" "main" {
   name        = "${var.project_name}-db-subnet-group"
-  description = "Subnet group do RDS Moodle — cobre 2 AZs privadas"
+  description = "Subnet group do RDS Moodle - cobre 2 AZs privadas"
   subnet_ids  = var.private_subnet_ids
 
   tags = {
