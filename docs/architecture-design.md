@@ -10,7 +10,7 @@ O ambiente Docker local (`docker compose up -d`) serve como referência de desen
 
 O acesso externo ao Moodle é feito pela porta 80 do DNS público da EC2. O uso de HTTPS não é possível no AWS Learn Lab (ACM e CloudFront são bloqueados), de modo que o DNS público da instância substitui o Route 53 e o Moodle é servido em HTTP para fins educacionais. As credenciais são gerenciadas exclusivamente via `terraform.tfvars` (não commitado) e variáveis marcadas como `sensitive = true`.
 
-A restrição mais relevante do ambiente AWS Learn Lab é a proibição de criar recursos IAM. O acesso da EC2 aos serviços AWS é provisionado por meio do `LabRole` pré-existente, referenciado como `data source` no módulo `compute` — nunca como `resource`.
+A restrição mais relevante do ambiente AWS Learn Lab é a proibição de criar recursos IAM. O acesso da EC2 aos serviços AWS é provisionado por meio do `LabInstanceProfile` pré-existente, referenciado como `data source` no módulo `compute` — nunca como `resource`.
 
 ---
 
@@ -34,22 +34,26 @@ graph TD
             SG_RDS["Security Group RDS\nIngresso: TCP 5432\n← origem: SG EC2"]
         end
 
-        subgraph PrivateSubnet2["Subnet Privada B — 10.0.3.0/24  (us-east-1b)"]
-            RDS_SG2["RDS Subnet Group\n(2ª AZ obrigatória\npelo aws_db_subnet_group)"]
-        end
+        PrivateSubnet2["Subnet Privada B — 10.0.3.0/24  (us-east-1b)\n(membro do subnet group)"]
     end
 
-    LABROLE["LabRole\n(IAM Instance Profile\nvia data source)"]
+    DBGROUP["RDS DB Subnet Group\nprivate-a (us-east-1a) + private-b (us-east-1b)"]
+    LABROLE["LabInstanceProfile\n(IAM Instance Profile\nvia data source)"]
 
     INTERNET -->|"HTTP :80"| IGW
     IGW --> RT
     RT --> EC2
     EC2 -->|"PostgreSQL :5432"| RDS
-    RDS -.->|"subnet group"| RDS_SG2
+    DBGROUP -.-> PrivateSubnet1
+    DBGROUP -.-> PrivateSubnet2
     EC2 -.->|"assume profile"| LABROLE
 ```
 
-> O RDS não possui IP público. A subnet privada B (`us-east-1b`) é exigida pelo `aws_db_subnet_group`, que requer ao menos duas AZs distintas — não há instância RDS ativa nela.
+> **Nota 1:** o `aws_db_subnet_group` é um recurso lógico que referencia as duas subnets privadas — ele não "roda" dentro de uma subnet. A subnet privada B (`us-east-1b`) existe apenas para satisfazer a exigência de ao menos 2 AZs distintas; não há instância RDS ativa nela.
+>
+> **Nota 2:** não há NAT Gateway. A EC2 fica na subnet pública (acesso direto via IGW) e nada nas subnets privadas inicia tráfego de saída, portanto um NAT seria custo sem função.
+>
+> **Nota 3:** o contêiner Moodle (imagem `bitnami/moodle:4`) escuta internamente na porta **8080**; o `docker-compose.yml` gerado pelo `user_data.sh` mapeia `80:8080`, de modo que o tráfego externo chega na porta 80 e é encaminhado ao contêiner.
 
 ---
 
@@ -62,9 +66,9 @@ graph TD
 | Classe da instância RDS | `db.t3.micro` | Menor classe disponível no Learn Lab, suficiente para a carga de um ambiente educacional com poucos usuários simultâneos. Minimiza o consumo de créditos do Lab. |
 | AMI da EC2 | Amazon Linux 2023 | AMI oficialmente mantida pela AWS, com suporte nativo a Docker via `dnf` e atualizações de segurança frequentes. Compatível com o `user_data.sh` do template. |
 | Topologia de rede | 1 subnet pública + 2 privadas | A EC2 precisa de IP público para acesso HTTP/SSH; o RDS deve estar em subnet privada (sem acesso direto à internet). Duas AZs privadas são obrigatórias para o `aws_db_subnet_group`. |
-| Acesso IAM na EC2 | `LabRole` via `data source` | O AWS Learn Lab proíbe a criação de `aws_iam_role`, `aws_iam_instance_profile` e `aws_iam_user`. O `LabRole` pré-provisionado pelo Lab é referenciado como `data "aws_iam_instance_profile"`. |
+| Acesso IAM na EC2 | `LabInstanceProfile` via `data source` | O AWS Learn Lab proíbe a criação de `aws_iam_role`, `aws_iam_instance_profile` e `aws_iam_user`. O `LabInstanceProfile` pré-provisionado pelo Lab é referenciado como `data "aws_iam_instance_profile"`. |
 | Sem HTTPS | HTTP porta 80 | ACM e CloudFront são bloqueados no AWS Learn Lab. Para fins educacionais, o DNS público da EC2 com HTTP é suficiente. |
-| Backend Terraform | Local (padrão) | Adequado para uso individual no Learn Lab. Em equipe, o recomendado seria S3 + DynamoDB para lock de estado. |
+| Backend Terraform | Local (padrão) | Adequado para uso individual no Learn Lab. Para equipe, o alvo seria S3 + DynamoDB para lock de estado, mas o próprio Learn Lab bloqueia a criação de tabelas DynamoDB — por isso o estado local é a escolha viável no Lab. |
 
 ---
 
@@ -80,7 +84,7 @@ A VPC `moodle-challenge-vpc` cobre o bloco CIDR `10.0.0.0/16` na região `us-eas
 |---|---|---|---|---|
 | `moodle-challenge-public` | Pública | `10.0.1.0/24` | `us-east-1a` | EC2 (Moodle) |
 | `moodle-challenge-private-a` | Privada | `10.0.2.0/24` | `us-east-1a` | RDS PostgreSQL (instância ativa) |
-| `moodle-challenge-private-b` | Privada | `10.0.3.0/24` | `us-east-1b` | RDS Subnet Group (AZ de redundância) |
+| `moodle-challenge-private-b` | Privada | `10.0.3.0/24` | `us-east-1b` | — (membro do `aws_db_subnet_group`; sem instância ativa) |
 
 A subnet pública tem `map_public_ip_on_launch = true`, de modo que a EC2 recebe um IP público automaticamente sem necessidade de Elastic IP.
 
@@ -95,7 +99,9 @@ O Internet Gateway `moodle-challenge-igw` é associado à VPC e é a única rota
 | Direção | Protocolo | Porta | Origem/Destino | Propósito |
 |---|---|---|---|---|
 | Ingresso | TCP | 80 | `0.0.0.0/0` | Acesso HTTP ao Moodle |
-| Ingresso | TCP | 22 | `var.ssh_allowed_cidr` | SSH restrito ao CIDR configurado |
+| Ingresso | TCP | 22 | `var.ssh_allowed_cidr` | SSH restrito ao CIDR configurado em `terraform.tfvars` |
+
+> **Atenção:** o default de `ssh_allowed_cidr` em `variables.tf` é `0.0.0.0/0` (marcado com `TODO`). Antes do apply, defina seu IP no `terraform.tfvars` (`ssh_allowed_cidr = "SEU_IP/32"`, obtido com `curl -s ifconfig.me`). Sem isso, o SSH fica aberto para a internet.
 | Egresso | Todos | Todos | `0.0.0.0/0` | Download de imagens Docker e atualizações |
 
 ### Security Group — RDS
@@ -118,9 +124,11 @@ A regra de ingresso usa `security_groups = [aws_security_group.ec2.id]` — nunc
 | Subnet | `moodle-challenge-public` (us-east-1a) |
 | IP público | Atribuído automaticamente pela subnet |
 | Key pair | `moodle-key` (criado via `aws_key_pair` com chave pública local) |
-| IAM profile | `LabRole` (referenciado via `data "aws_iam_instance_profile"`) |
+| IAM profile | `LabInstanceProfile` (referenciado via `data "aws_iam_instance_profile"`) |
 | Volume raiz | 20 GB gp3 |
-| `user_data` | `templatefile("user_data.sh", {...})` — instala Docker 24+, Docker Compose v2 e executa `docker compose up -d` em `/opt/moodle` no primeiro boot |
+| `user_data` | `templatefile("user_data.sh", {...})` — instala Docker 24+, Docker Compose v2, gera `.env` e `docker-compose.yml` em `/opt/moodle` e executa `docker compose up -d` no primeiro boot |
+
+O `docker-compose.yml` gerado na instância usa a imagem pública `bitnami/moodle:4` (contêiner escuta na porta 8080) com o mapeamento `80:8080` — o tráfego externo chega na porta 80 do host e é encaminhado ao contêiner. As variáveis de conexão ao RDS (`MOODLE_DATABASE_HOST`, porta, nome, usuário e senha) são injetadas via `templatefile()` e gravadas no `.env` (permissões restritas, não versionado).
 
 ### RDS PostgreSQL
 
@@ -145,7 +153,7 @@ A regra de ingresso usa `security_groups = [aws_security_group.ec2.id]` — nunc
 
 **Gerenciamento de credenciais:** `db_password` e `moodle_admin_pass` são declaradas com `sensitive = true` no Terraform, o que impede que seus valores apareçam nos logs do `plan`/`apply`. Os valores reais ficam em `terraform.tfvars`, que está coberto pelo `.gitignore` e nunca deve ser commitado. O arquivo `docker/.env` segue a mesma proteção.
 
-**IAM sem elevação de privilégios:** nenhum `resource "aws_iam_role"` ou `resource "aws_iam_user"` é criado. O `LabRole` pré-existente é apenas referenciado via `data source`, sem conceder permissões adicionais.
+**IAM sem elevação de privilégios:** nenhum `resource "aws_iam_role"` ou `resource "aws_iam_user"` é criado. O `LabInstanceProfile` pré-existente é apenas referenciado via `data source`, sem conceder permissões adicionais.
 
 **Estado do Terraform:** o arquivo `terraform.tfstate` está coberto pelo `.gitignore`. Ele pode conter valores sensíveis em texto claro — em produção, o estado deve ser armazenado em backend S3 com criptografia e acesso restrito.
 
