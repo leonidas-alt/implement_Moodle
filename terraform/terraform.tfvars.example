@@ -1,0 +1,34 @@
+# =============================================================================
+# terraform.tfvars.example — Exemplo de valores para o arquivo terraform.tfvars
+#
+# Uso:
+#   cp terraform/terraform.tfvars.example terraform/terraform.tfvars
+#   # Edite terraform.tfvars com seus valores reais
+#
+# IMPORTANTE: terraform.tfvars está no .gitignore — NUNCA commite o arquivo real
+# =============================================================================
+
+# Região AWS (Learn Lab padrão)
+aws_region = "us-east-1"
+
+# Prefixo dos recursos
+project_name = "moodle-challenge"
+
+# Restrinja ao seu IP: curl -s ifconfig.me
+# TODO: Substitua 0.0.0.0/0 pelo seu IP antes do deploy
+ssh_allowed_cidr = "SEU_IP_AQUI/32"
+
+# Nome do key pair na AWS
+key_name = "moodle-key"
+
+# Caminho local para a chave pública SSH
+# Gere com: ssh-keygen -t rsa -b 4096 -f ~/.ssh/moodle-key
+public_key_path = "~/.ssh/moodle-key.pub"
+
+# Banco de dados RDS
+db_name     = "moodle"
+db_username = "moodle"
+db_password = "SENHA_FORTE_AQUI_MINIMO_8_CHARS"
+
+# Senha do administrador do Moodle
+moodle_admin_pass = "SENHA_ADMIN_MOODLE_AQUI"

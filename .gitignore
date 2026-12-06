@@ -75,6 +75,8 @@ web_modules/
 *.tfvars
 terraform.tfstate
 terraform.tfstate.backup
+.terraform/
+.terraform.lock.hcl
 
 # Credenciais e chaves privadas
 *.pem
