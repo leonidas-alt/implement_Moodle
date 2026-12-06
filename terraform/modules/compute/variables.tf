@@ -24,8 +24,15 @@ variable "key_name" {
 }
 
 variable "public_key_path" {
-  description = "Caminho local para o arquivo de chave pública SSH"
+  description = "Caminho local para o arquivo de chave pública SSH (usado apenas no deploy local — no CI use public_key_content)"
   type        = string
+  default     = "~/.ssh/moodle-key.pub"
+}
+
+variable "public_key_content" {
+  description = "Conteúdo da chave pública SSH (usado no CI/CD via secret — se preenchido, tem precedência sobre public_key_path)"
+  type        = string
+  default     = ""
 }
 
 # -----------------------------------------------------------------------------

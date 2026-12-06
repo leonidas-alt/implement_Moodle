@@ -44,11 +44,12 @@ module "database" {
 module "compute" {
   source = "./modules/compute"
 
-  project_name      = var.project_name
-  subnet_id         = module.networking.public_subnet_id
-  security_group_id = module.networking.ec2_sg_id
-  key_name          = var.key_name
-  public_key_path   = var.public_key_path
+  project_name       = var.project_name
+  subnet_id          = module.networking.public_subnet_id
+  security_group_id  = module.networking.ec2_sg_id
+  key_name           = var.key_name
+  public_key_path    = var.public_key_path
+  public_key_content = var.public_key_content
 
   # Endpoint do RDS passado para o user_data.sh via templatefile()
   db_host           = module.database.rds_endpoint

@@ -76,6 +76,7 @@ jobs:
         env:
           TF_VAR_db_password: ${{ secrets.DB_PASSWORD }}
           TF_VAR_moodle_admin_pass: ${{ secrets.MOODLE_ADMIN_PASS }}
+          TF_VAR_public_key_content: ${{ secrets.SSH_PUBLIC_KEY }}
 
       # Step 6 — Publicar resumo do plano
       # Exibe o resumo do plano no painel do job no GitHub Actions,

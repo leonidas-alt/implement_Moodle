@@ -41,9 +41,15 @@ variable "key_name" {
 }
 
 variable "public_key_path" {
-  description = "Caminho local para a chave pública SSH (ex: ~/.ssh/id_rsa.pub)"
+  description = "Caminho local para a chave pública SSH (ex: ~/.ssh/moodle-key.pub)"
   type        = string
-  default     = "~/.ssh/id_rsa.pub"
+  default     = "~/.ssh/moodle-key.pub"
+}
+
+variable "public_key_content" {
+  description = "Conteúdo da chave pública SSH — usado no CI via secret SSH_PUBLIC_KEY"
+  type        = string
+  default     = ""
 }
 
 # -----------------------------------------------------------------------------
