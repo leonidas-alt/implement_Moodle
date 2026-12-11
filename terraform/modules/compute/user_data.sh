@@ -80,7 +80,7 @@ cat > "$WORKDIR/docker-compose.yml" <<'COMPOSEOF'
 # =============================================================================
 services:
   moodle:
-    image: bitnami/moodle:4
+    image: bitnami/moodle:latest
     restart: unless-stopped
     ports:
       - "80:8080"

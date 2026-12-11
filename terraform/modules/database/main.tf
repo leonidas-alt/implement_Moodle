@@ -18,7 +18,7 @@ resource "aws_db_subnet_group" "main" {
 }
 
 # -----------------------------------------------------------------------------
-# Instância RDS PostgreSQL 15
+# Instância RDS PostgreSQL 17
 #
 # Decisões de design:
 #   - db.t3.micro: menor custo dentro do Learn Lab (Free Tier eligible)
@@ -30,7 +30,7 @@ resource "aws_db_subnet_group" "main" {
 resource "aws_db_instance" "moodle" {
   identifier        = "${var.project_name}-rds"
   engine            = "postgres"
-  engine_version    = "15"
+  engine_version    = "17"
   instance_class    = "db.t3.micro"
   allocated_storage = 20
   storage_type      = "gp2"
@@ -38,6 +38,8 @@ resource "aws_db_instance" "moodle" {
   db_name  = var.db_name
   username = var.db_username
   password = var.db_password
+
+  allow_major_version_upgrade = true
 
   db_subnet_group_name   = aws_db_subnet_group.main.name
   vpc_security_group_ids = [var.security_group_id]
